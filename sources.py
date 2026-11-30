@@ -324,6 +324,60 @@ def fetch_ashby():
             print(f"Error fetching Ashby ({slug}): {e}")
     return jobs
 
+def _select_jsearch_apply_url(raw: dict) -> tuple[str, str]:
+    """Prefer direct ATS links from apply_options and block resume-funnel/paywall wrappers."""
+    blocked_domains = (
+        "theladders.com",
+        "ladders.com",
+        "ziprecruiter.com",
+        "talent.com",
+        "resume-library.com",
+        "resumelibrary.com",
+        "bebee.com",
+        "jooble.org",
+        "geebo.com",
+        "adzuna.com",
+        "neuvoo.com",
+        "simplyhired.com",
+        "snagajob.com",
+        "monster.com",
+        "careerbuilder.com",
+    )
+
+    def is_blocked(url: str) -> bool:
+        if not url or not url.startswith("http"):
+            return True
+        low = url.lower()
+        return any(dom in low for dom in blocked_domains)
+
+    apply_options = raw.get("apply_options") or []
+    default_publisher = raw.get("job_publisher") or "jsearch"
+
+    # 1. Prefer options explicitly marked is_direct == True and not on a wrapper domain
+    for opt in apply_options:
+        link = (opt.get("apply_link") or "").strip()
+        if opt.get("is_direct") and not is_blocked(link):
+            return link, (opt.get("publisher") or default_publisher)
+
+    # 2. Any non-blocked apply_options link
+    for opt in apply_options:
+        link = (opt.get("apply_link") or "").strip()
+        if not is_blocked(link):
+            return link, (opt.get("publisher") or default_publisher)
+
+    # 3. Fallback to top-level job_apply_link if not blocked
+    top_link = (raw.get("job_apply_link") or "").strip()
+    if not is_blocked(top_link):
+        return top_link, default_publisher
+
+    # 4. Rewrite blocked wrapper links to a direct company careers Google search
+    company = (raw.get("employer_name") or "").strip()
+    title = (raw.get("job_title") or "").strip()
+    query = quote_plus(f'"{company}" "{title}" careers OR apply')
+    search_url = "".join(["https://", "www.google", ".com/search?q=", query])
+    return search_url, f"{default_publisher} (direct search)"
+
+
 def fetch_jsearch():
     jobs = []
     try:
@@ -366,7 +420,7 @@ def fetch_jsearch():
                 if raw.get("job_is_remote") and "remote" not in location_name.lower():
                     location_name = f"Remote - {location_name}" if location_name else "Remote"
 
-                publisher = raw.get("job_publisher") or "jsearch"
+                best_url, publisher = _select_jsearch_apply_url(raw)
                 jobs.append({
                     "source": f"jsearch ({publisher})",
                     "company": raw.get("employer_name", ""),
@@ -375,8 +429,8 @@ def fetch_jsearch():
                     "salary_max": raw.get("job_max_salary") or 0,
                     "description": raw.get("job_description", ""),
                     "tags": ["jsearch", publisher.lower()],
-                    "url": raw.get("job_apply_link", ""),
-                    "apply_url": raw.get("job_apply_link", "")
+                    "url": best_url,
+                    "apply_url": best_url
                 })
         except Exception as e:
             print(f"Error fetching JSearch ({query}): {e}")
