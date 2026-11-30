@@ -103,22 +103,78 @@ def fetch_jobicy():
         print(f"Error fetching Jobicy: {e}")
     return jobs
 
-def fetch_weworkremotely():
+import re
+from urllib.parse import quote_plus, urlparse
+
+
+def _extract_direct_wwr_url(link: str, guid: str, description: str) -> str:
+    """Return a direct non-WWR external URL if available, otherwise empty string."""
+    blocked_domains = (
+        "weworkremotely.com",
+        "wwr-pro.s3",
+        "linkedin.com",
+        "twitter.com",
+        "x.com",
+        "facebook.com",
+        "instagram.com",
+        "youtube.com",
+        "tiktok.com",
+        "toptal.com",
+    )
+
+    def is_valid_external(url: str) -> bool:
+        if not url or not url.startswith("http"):
+            return False
+        host = urlparse(url).netloc.lower()
+        return bool(host) and not any(b in host for b in blocked_domains)
+
+    # 1. Check RSS <link> first (WWR puts external URLs in <link>, while <guid> is internal)
+    if is_valid_external(link):
+        return link
+
+    # 2. Check <guid> just in case
+    if is_valid_external(guid):
+        return guid
+
+    # 3. Scan <description> HTML for external ATS / company career links
+    found_urls = re.findall(r'href=["\'](https?://[^"\']+)["\']', description or "", flags=re.IGNORECASE)
+    for candidate in found_urls:
+        if is_valid_external(candidate):
+            return candidate
+
+    return ""
+
+
+def fetch_weworkremotely(skip_gated: bool = True):
     jobs = []
-    base = "https://" + "weworkremotely.com" + "/categories/"
+    base = "".join(["https://", "weworkremotely.com", "/categories/"])
     feeds = [
         base + "remote-back-end-programming-jobs.rss",
-        base + "remote-full-stack-programming-jobs.rss"
+        base + "remote-full-stack-programming-jobs.rss",
     ]
     rss_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9,*/*;q=0.8"
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9,*/*;q=0.8",
     }
+    non_us_regions = (
+        "europe only",
+        "uk only",
+        "latin america only",
+        "latam only",
+        "asia only",
+        "africa only",
+        "oceania only",
+        "emea only",
+        "apac only",
+        "canada only",
+    )
+
     for feed_url in feeds:
         try:
             response = requests.get(feed_url, headers=rss_headers, timeout=15)
             response.raise_for_status()
             root = ET.fromstring(response.content)
+
             for item in root.findall("./channel/item"):
                 raw_title = item.findtext("title", "")
                 if ":" in raw_title:
@@ -126,16 +182,21 @@ def fetch_weworkremotely():
                 else:
                     company, title = "Unknown", raw_title.strip()
 
-                region = item.findtext("region", "") or "Remote"
+                region = (item.findtext("region", "") or "Remote").strip()
+                if any(bad in region.lower() for bad in non_us_regions):
+                    continue
 
                 guid = (item.findtext("guid") or "").strip()
                 link = (item.findtext("link") or "").strip()
-                job_url = guid if guid.startswith("http") else link
-                if job_url and not job_url.startswith("http"):
-                    job_url = "https://" + "weworkremotely.com" + ("" if job_url.startswith("/") else "/") + job_url
-
                 description = item.findtext("description", "")
 
+                direct_url = _extract_direct_wwr_url(link, guid, description)
+
+                if not direct_url:
+                    if skip_gated:
+                        continue
+                    query = quote_plus(f'"{company}" "{title}" careers OR apply')
+                    direct_url = "".join(["https://", "www.google.com", "/search?q=", query])
                 jobs.append({
                     "source": "weworkremotely",
                     "company": company,
@@ -144,12 +205,14 @@ def fetch_weworkremotely():
                     "salary_max": 0,
                     "description": description,
                     "tags": ["remote"],
-                    "url": job_url,
-                    "apply_url": job_url
+                    "url": direct_url,
+                    "apply_url": direct_url,
                 })
         except Exception as e:
             print(f"Error fetching We Work Remotely ({feed_url}): {e}")
     return jobs
+
+
 
 
 def fetch_greenhouse():
