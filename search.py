@@ -120,6 +120,50 @@ def evaluate_experience_penalty(description_lower):
 
     return False, penalty
 
+def is_non_us_remote(job, title, location, clean_desc):
+    full_lower = f"{title} {location} {clean_desc}".lower()
+    raw_combined = f"{job.get('title', '')} {job.get('location', '')} {clean_desc}"
+    urls = f"{job.get('url', '')} {job.get('apply_url', '')}".lower()
+
+    # 1. Non-US currency symbols or currency codes tied to compensation
+    if any(sym in raw_combined for sym in ("€", "£", "₹", "¥", "zł", "R$")):
+        return True
+    if re.search(
+        r"\b(?:EUR|GBP|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|INR|SGD|HKD|JPY|BRL|MXN)\b",
+        raw_combined,
+    ):
+        return True
+
+    # 2. Non-US timezones (word-bounded so normal words don't trigger false positives)
+    if re.search(
+        r"\b(?:CET|CEST|GMT|BST|EET|EEST|WET|WEST|IST|AEST|AEDT|ACST|AWST|JST|KST|SGT|HKT|BRT|ART|SAST)\b",
+        raw_combined,
+    ):
+        return True
+    if re.search(r"\b(?:UTC|GMT)\s*[+-]\s*(?:[0123]|1[012])\b", raw_combined, re.IGNORECASE):
+        return True
+
+    # 3. Non-US country/region strings & work-authorization phrases
+    if any(region in full_lower for region in DISQUALIFIED_REGIONS):
+        return True
+    if any(loc in location for loc in DISQUALIFIED_LOCATIONS):
+        return True
+
+    non_us_auth_patterns = (
+        r"\b(?:right|eligible|authorized|eligible to work)\s+(?:to\s+work\s+)?in\s+(?:the\s+)?(?:uk|u\.k\.|eu|europe|canada|australia|india|germany|france|ireland|netherlands|spain|poland|brazil|mexico|singapore)\b",
+        r"\b(?:based|located|residing|reside|living|live)\s+in\s+(?:the\s+)?(?:uk|u\.k\.|eu|europe|canada|australia|india|germany|france|ireland|netherlands|spain|poland|latam|emea|apac)\b",
+        r"\b(?:uk|eu|europe|canada|australia|latam|emea|apac)\s+(?:only|residents?|based|citizens?)\b",
+        r"\bremote\s*[-–—(/]\s*(?:uk|u\.k\.|eu|europe|canada|can|aus|australia|india|germany|france|ireland|latam|emea|apac)\b",
+    )
+    if any(re.search(pat, full_lower) for pat in non_us_auth_patterns):
+        return True
+
+    # 4. Non-US country-code apply URLs
+    if re.search(r"\.(?:co\.uk|uk|de|nl|fr|es|it|pl|se|ch|ca|com\.au|au|in|sg|br|mx)(?:/|$)", urls):
+        return True
+
+    return False
+
 def score_job(job):
     company_norm = normalize_company(job.get("company", ""))
     if company_norm and any(ex in company_norm for ex in EXCLUDED_COMPANIES_NORM):
@@ -132,10 +176,9 @@ def score_job(job):
     description = clean_desc.lower()
     full_text = f"{title} {location} {description}"
 
-    if any(region in full_text for region in DISQUALIFIED_REGIONS):
+    if is_non_us_remote(job, title, location, clean_desc):
         return None
-    if any(loc in location for loc in DISQUALIFIED_LOCATIONS):
-        return None
+
     allowed_locations = ["remote", "anywhere", "worldwide", "usa", "united states", "buffalo", "hamburg"]
     if location and not any(allowed in location for allowed in allowed_locations):
         return None
@@ -261,7 +304,9 @@ DISQUALIFIED_REGIONS = [
     "based in the eu", "uk only", "canada only", "philippines",
     "outside the united states", "outside the us", "germany", "mexico",
     "berlin", "london", "warsaw", "estonia", "colombia", "brazil",
-    "ireland", "seoul", "southeast asia", "singapore", "india"
+    "ireland", "seoul", "southeast asia", "singapore", "india", "latin america",
+    "united kingdom", "u.k.", "asia-pacific", "asia pacific", "european union",
+    "schengen", "australian", "canadian"
 ]
 
 DISQUALIFIED_LOCATIONS = [
