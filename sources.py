@@ -280,8 +280,9 @@ def fetch_lever():
                     "description": raw.get("descriptionPlain", "") or raw.get("description", ""),
                     "tags": ["lever", categories.get("team", "")],
                     "url": raw.get("hostedUrl", ""),
-                    "apply_url": raw.get("applyUrl") or raw.get("hostedUrl", "")
-                })
+                    "apply_url": raw.get("hostedUrl") or raw.get("applyUrl", ""),
+                    "posted_at": raw.get("createdAt")
+                     })
         except Exception as e:
             print(f"Error fetching Lever ({slug}): {e}")
     return jobs

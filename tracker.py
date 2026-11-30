@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import re
@@ -234,4 +234,31 @@ def mark_all_new_as_seen():
 
     with sqlite3.connect(DB_FILE) as conn:
         cursor = conn.execute("UPDATE jobs SET status = 'seen' WHERE status = 'new'")
+        return cursor.rowcount
+
+def archive_stale_jobs(days=21):
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    db_url = get_database_url()
+    if db_url:
+        with _pg_connect(db_url) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE jobs
+                    SET status = 'archived'
+                    WHERE status IN ('new', 'seen')
+                      AND date_found IS NOT NULL
+                      AND date_found <> ''
+                      AND date_found <= %s
+                """, (cutoff,))
+                return cur.rowcount
+
+    with sqlite3.connect(DB_FILE) as conn:
+        cursor = conn.execute("""
+            UPDATE jobs
+            SET status = 'archived'
+            WHERE status IN ('new', 'seen')
+              AND date_found IS NOT NULL
+              AND date_found <> ''
+              AND date_found <= ?
+        """, (cutoff,))
         return cursor.rowcount

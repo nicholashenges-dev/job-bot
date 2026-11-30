@@ -4,6 +4,8 @@ import os
 import re
 import requests
 
+from datetime import datetime, timedelta, timezone
+
 from tracker import (
     get_active_companies,
     get_existing_fingerprints,
@@ -11,6 +13,7 @@ from tracker import (
     make_fingerprint,
     normalize_company,
     save_job,
+    archive_stale_jobs
 )
 from sources import fetch_all_jobs
 
@@ -164,9 +167,36 @@ def is_non_us_remote(job, title, location, clean_desc):
 
     return False
 
+def is_stale_posting(posted_at, max_age_days=14):
+    if not posted_at:
+        return False
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=max_age_days)
+    try:
+        if isinstance(posted_at, (int, float)):
+            ts = posted_at / 1000.0 if posted_at > 1e11 else float(posted_at)
+            dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+            return dt < cutoff
+        s = str(posted_at).strip()
+        if s.isdigit():
+            val = int(s)
+            ts = val / 1000.0 if val > 1e11 else float(val)
+            dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+            return dt < cutoff
+        s_iso = s.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(s_iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt < cutoff
+    except Exception:
+        return False
+
 def score_job(job):
     company_norm = normalize_company(job.get("company", ""))
     if company_norm and any(ex in company_norm for ex in EXCLUDED_COMPANIES_NORM):
+        return None
+
+    if is_stale_posting(job.get("posted_at"), max_age_days=14):
         return None
 
     tags = job.get("tags", [])
@@ -343,6 +373,9 @@ def run_search():
     print(f"Retrieved {len(jobs)} total records across all sources\n")
 
     init_db()
+    archived_count = archive_stale_jobs(21)
+    if archived_count:
+        print(f"Auto-archived {archived_count} unapplied listing(s) older than 21 days.")
     existing_fps = get_existing_fingerprints()
     active_companies = get_active_companies() if HIDE_ACTIVE_COMPANIES else set()
     results = []

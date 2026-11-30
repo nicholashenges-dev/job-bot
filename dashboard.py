@@ -1,3 +1,4 @@
+from urllib.parse import quote_plus
 import json
 import os
 from flask import Flask, redirect, render_template_string, request, session, url_for
@@ -112,6 +113,8 @@ HTML_TEMPLATE = """
         button.save-btn { padding: 6px 14px; background: #28a745; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
         button.save-btn:hover { background: #218838; }
         .apply-btn { padding: 6px 14px; background: #0066cc; color: #fff; text-decoration: none; border-radius: 4px; font-size: 0.9em; }
+        .career-btn { padding: 6px 12px; background: #475569; color: #fff; text-decoration: none; border-radius: 4px; font-size: 0.9em; }
+        .career-btn:hover { background: #334155; }
     </style>
 </head>
 <body>
@@ -152,6 +155,7 @@ HTML_TEMPLATE = """
         <form class="actions" method="POST" action="{{ url_for('update', job_id=job.id) }}">
             <input type="hidden" name="filter_status" value="{{ current_status }}">
             <a class="apply-btn" href="{{ job.apply_url }}" target="_blank">Open Job Post</a>
+            <a class="career-btn" href="{{ career_search_url(job.company, job.position) }}" target="_blank">Search Company Careers</a>
             <label>Status:
                 <select name="status">
                     {% for s in statuses %}
@@ -169,8 +173,13 @@ HTML_TEMPLATE = """
 </html>
 """
 
+def build_career_search_url(company, position):
+    query = quote_plus(f'"{company or ""}" "{position or ""}" careers OR apply')
+    return "".join(["https://", "www.google", ".com/search?q=", query])
+
 @app.route("/")
 def index():
+
     init_db()
     current_status = request.args.get("status", "all")
     message = request.args.get("message", "")
@@ -190,7 +199,14 @@ def index():
         jobs = [j for j in jobs if j["status"] == current_status]
     else:
         jobs = [j for j in jobs if j["status"] != "archived"]
-    return render_template_string(HTML_TEMPLATE, jobs=jobs, statuses=STATUSES, current_status=current_status, message=message)
+    return render_template_string(
+            HTML_TEMPLATE,
+            jobs=jobs,
+            statuses=STATUSES,
+            current_status=current_status,
+            message=message,
+            career_search_url=build_career_search_url,
+        )
 
 @app.route("/fetch", methods=["POST"])
 def fetch():
