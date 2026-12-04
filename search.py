@@ -191,6 +191,34 @@ def is_stale_posting(posted_at, max_age_days=14):
     except Exception:
         return False
 
+def is_non_target_role(title_lower, description_lower):
+    exclusions = ROLE_EXCLUSIONS
+
+    # 1. Hard-block mobile & compliance titles (word-boundary safe for short terms like 'ios')
+    for kw in exclusions.get("blocked_title_keywords", []):
+        if re.search(rf"\b{re.escape(kw.lower())}\b", title_lower):
+            return True
+
+    # 2. Hard-block explicit mobile-app-building or non-coding liaison phrases
+    for phrase in exclusions.get("blocked_description_phrases", []):
+        if phrase.lower() in description_lower:
+            return True
+
+    # 3. Catch disguised non-coding regulatory/compliance roles lacking hands-on dev signals
+    compliance_hits = len(re.findall(
+        r"\b(regulatory|compliance|audit|examiner|liaison|governance|policy|finra|sec|occ|fdic)\b",
+        description_lower
+    ))
+    coding_keywords = exclusions.get("require_coding_keywords", [])
+    has_coding_signal = any(
+        re.search(rf"\b{re.escape(ck.lower())}\b", description_lower) for ck in coding_keywords
+    )
+
+    if compliance_hits >= 4 and not has_coding_signal:
+        return True
+
+    return False
+
 def score_job(job):
     company_norm = normalize_company(job.get("company", ""))
     if company_norm and any(ex in company_norm for ex in EXCLUDED_COMPANIES_NORM):
@@ -222,8 +250,11 @@ def score_job(job):
 
     if any(keyword in title for keyword in bad_title_keywords):
         return None
+    if is_non_target_role(title, description):
+        return None
     if any(phrase in description for phrase in CUSTOMER_FACING_PHRASES):
         return None
+
 
     if any(phrase in full_text for phrase in NON_FULLTIME_PHRASES):
         return None
@@ -308,6 +339,7 @@ bad_tags = {
 
 good_title_keywords = CONFIG.get("good_title_keywords", {})
 bad_title_keywords = CONFIG.get("bad_title_keywords", {})
+ROLE_EXCLUSIONS = CONFIG.get("role_exclusions", {})
 resume_skills = CONFIG.get("resume_skills", {})
 builder_keywords = CONFIG.get("builder_keywords", {})
 
