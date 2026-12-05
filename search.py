@@ -219,6 +219,66 @@ def is_non_target_role(title_lower, description_lower):
 
     return False
 
+def fails_education_or_student_filter(title: str, description: str, config: dict) -> bool:
+    """
+    Returns True if the job should be blocked because:
+    1. It is a student internship, co-op, or fellowship requiring current enrollment.
+    2. config['require_no_degree'] is True and the description mandates a college degree
+       without an 'or equivalent experience' allowance.
+    """
+    title_lower = (title or "").lower()
+    desc_lower = (description or "").lower()
+    combined = f"{title_lower}\n{desc_lower}"
+
+    # 1. Block student internships, co-ops, and enrollment-locked roles
+    student_title_patterns = [
+        r"\bintern\b",
+        r"\binternship\b",
+        r"\bco-?op\b",
+        r"\bstudent\b",
+        r"\bapprentice(ship)?\b",
+    ]
+    if any(re.search(pat, title_lower) for pat in student_title_patterns):
+        return True
+
+    enrollment_patterns = [
+        r"currently enrolled in (a |an )?(bachelor|master|undergraduate|graduate|degree)",
+        r"pursuing (a |an )?(bachelor|master|bs|ba|ms|degree)",
+        r"must be returning to school",
+        r"expected graduation date",
+    ]
+    if any(re.search(pat, desc_lower) for pat in enrollment_patterns):
+        return True
+
+    # 2. Block hard degree requirements (when enabled in config.json)
+    if not REQUIRE_NO_DEGREE:
+        return False
+
+    # Look for explicit degree requirement phrases
+    degree_patterns = [
+        r"\b(bachelor'?s?|master'?s?|b\.?s\.?|b\.?a\.?|m\.?s\.?|ph\.?d\.?)\s+(degree|in\s+[a-z\s]+)\s+(is\s+)?required",
+        r"\brequires?\s+(a\s+)?(bachelor'?s?|master'?s?|b\.?s\.?|b\.?a\.?|m\.?s\.?|college|university|four[- ]year|4[- ]year)\s+degree",
+        r"\bmust\s+have\s+(a\s+)?(bachelor'?s?|master'?s?|b\.?s\.?|b\.?a\.?|m\.?s\.?|college|university|4[- ]year)\s+degree",
+        r"\bminimum\s+(education|qualification)s?:?\s*(bachelor'?s?|master'?s?|b\.?s\.?|b\.?a\.?)",
+        r"\b(bachelor'?s?|master'?s?|b\.?s\.?|b\.?a\.?)\s+degree\s+or\s+higher\s+required",
+    ]
+
+    has_hard_degree_req = any(re.search(pat, combined) for pat in degree_patterns)
+    if not has_hard_degree_req:
+        return False
+
+    # Allow if the posting explicitly accepts equivalent work experience
+    equivalent_exp_patterns = [
+        r"or\s+equivalent\s+(work\s+|practical\s+|professional\s+|industry\s+)?experience",
+        r"equivalent\s+combination\s+of\s+education\s+and\s+experience",
+        r"experience\s+in\s+lieu\s+of\s+(a\s+)?degree",
+        r"degree\s+preferred",
+    ]
+    if any(re.search(pat, combined) for pat in equivalent_exp_patterns):
+        return False
+
+    return True
+
 def score_job(job):
     company_norm = normalize_company(job.get("company", ""))
     if company_norm and any(ex in company_norm for ex in EXCLUDED_COMPANIES_NORM):
@@ -251,6 +311,8 @@ def score_job(job):
     if any(keyword in title for keyword in bad_title_keywords):
         return None
     if is_non_target_role(title, description):
+        return None
+    if fails_education_or_student_filter(title, description, CONFIG):
         return None
     if any(phrase in description for phrase in CUSTOMER_FACING_PHRASES):
         return None
@@ -351,6 +413,7 @@ REQUIRE_CONFIRMED_HYBRID_DAYS = CONFIG.get("require_confirmed_hybrid_days", True
 MAX_REQUIRED_YEARS = CONFIG.get("max_required_years_experience", 6)
 MAX_PREFERRED_YEARS_OVER = CONFIG.get("max_preferred_years_over", 3)
 HIDE_ACTIVE_COMPANIES = CONFIG.get("hide_companies_with_active_applications", True)
+REQUIRE_NO_DEGREE = CONFIG.get("require_no_degree", True)
 EXCLUDED_COMPANIES_NORM = [
     normalize_company(c) for c in CONFIG.get("excluded_companies", []) if normalize_company(c)
 ]
