@@ -328,6 +328,7 @@ def fetch_ashby():
 def _select_jsearch_apply_url(raw: dict) -> tuple[str, str]:
     """Prefer direct ATS links from apply_options and block resume-funnel/paywall wrappers."""
     blocked_domains = (
+        "weworkremotely.com",
         "theladders.com",
         "ladders.com",
         "ziprecruiter.com",

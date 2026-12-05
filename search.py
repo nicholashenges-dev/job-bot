@@ -17,6 +17,8 @@ from tracker import (
 )
 from sources import fetch_all_jobs
 
+from urllib.parse import urlparse
+
 if os.environ.get("CONFIG_JSON", "").strip():
     CONFIG = json.loads(os.environ["CONFIG_JSON"])
 else:
@@ -295,6 +297,49 @@ def fails_education_or_student_filter(title: str, description: str, config: dict
 
     return True
 
+def is_unusable_apply_url(job):
+    apply_url = (job.get("apply_url") or job.get("url") or "").strip()
+    if not apply_url:
+        return True
+
+    parsed = urlparse(apply_url)
+    host = parsed.netloc.lower()
+    path = parsed.path.rstrip("/").lower()
+
+    # 1. Block We Work Remotely internal resume-builder funnel links
+    if "weworkremotely.com" in host:
+        return True
+
+    # 2. Block generic career cover pages with no specific job slug or query ID
+    generic_paths = {"", "/careers", "/career", "/jobs", "/job", "/openings", "/positions"}
+    if path in generic_paths and not parsed.query:
+        return True
+
+    # 3. Block Airbnb cover pages that lack a specific numeric job ID
+    if "airbnb.com" in host and not re.search(r"/jobs/\d+", path):
+        return True
+
+    return False
+
+
+def has_non_local_office_requirement(location_lower, description_lower):
+    combined = f"{location_lower}\n{description_lower}"
+
+    # Check if any local WNY city is mentioned
+    has_local_city = any(city.lower() in combined for city in LOCAL_CITIES)
+    if has_local_city:
+        return False
+
+    # Patterns indicating a physical office commitment tied to a city/office
+    office_patterns = [
+        r"\b(?:hybrid|on[\s-]?site|onsite|in[\s-]?office)\b[^.:\n]{0,60}\b(?:in|at|based in|located in|office in|hub in)\s+[a-z][a-z\s,.-]{2,40}",
+        r"\b(?:based|located|headquartered|office|hub)\s+in\s+[a-z][a-z\s,.-]{2,40}[^.:\n]{0,60}\b(?:hybrid|on[\s-]?site|onsite|in[\s-]?office)\b",
+        r"\bmust\s+(?:live|reside|be\s+based|be\s+located)\s+(?:in|within|near)\s+(?!the\s+united\s+states|the\s+u\.s\.|us\b|usa\b)[a-z][a-z\s,.-]{2,40}",
+        r"\b(?:relocation|relocate)\s+to\s+[a-z][a-z\s,.-]{2,40}\s+(?:is\s+)?required\b",
+    ]
+
+    return any(re.search(pat, combined) for pat in office_patterns)
+
 def score_job(job):
     company_norm = normalize_company(job.get("company", ""))
     if company_norm and any(ex in company_norm for ex in EXCLUDED_COMPANIES_NORM):
@@ -309,6 +354,13 @@ def score_job(job):
     clean_desc = clean_description(job.get("description", ""))
     description = clean_desc.lower()
     full_text = f"{title} {location} {description}"
+       
+    if is_unusable_apply_url(job):
+        return None
+
+    if has_non_local_office_requirement(location, description):
+        return None
+
 
     if is_non_us_remote(job, title, location, clean_desc):
         return None
