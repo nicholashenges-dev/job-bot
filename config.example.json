@@ -1,35 +1,89 @@
 {
-  "ntfy_topic": "your-private-ntfy-topic",
-      "rapidapi_key": "your-rapidapi-key",
+  "ntfy_topic": "your-unique-ntfy-topic-here",
+  "rapidapi_key": "your-rapidapi-key",
   "jsearch_queries": [
     "backend software engineer remote",
-    "software engineer Buffalo NY"
+    "software engineer YourCity ST"
   ],
   "min_salary": 85000,
   "hide_companies_with_active_applications": true,
-  "excluded_companies": [],
+  "excluded_companies": [
+    "Current Employer Name"
+  ],
+  "role_exclusions": {
+    "blocked_title_keywords": [
+      "ios",
+      "android",
+      "swift",
+      "objective-c",
+      "react native",
+      "flutter",
+      "xamarin",
+      "ionic",
+      "mobile developer",
+      "mobile engineer",
+      "mobile application developer",
+      "mobile software engineer",
+      "compliance officer",
+      "compliance analyst",
+      "compliance specialist",
+      "compliance manager",
+      "regulatory analyst",
+      "regulatory specialist",
+      "regulatory affairs",
+      "regulatory liaison",
+      "risk and compliance",
+      "aml analyst",
+      "bsa officer",
+      "audit liaison"
+    ],
+    "blocked_description_phrases": [
+      "native ios development",
+      "native android development",
+      "publish to the app store",
+      "google play store submission",
+      "non-technical compliance",
+      "act as a liaison with regulators",
+      "interface with regulatory examiners",
+      "regulatory examination management",
+      "drafting compliance policies",
+      "conducting compliance audits"
+    ],
+    "require_coding_keywords": [
+      "python", "java", "c#", "c++", "go", "golang", "rust", "javascript",
+      "typescript", "sql", "node", "react", "angular", "vue", "spring",
+      ".net", "django", "flask", "fastapi", "api", "microservices", "git"
+    ]
+  },
   "max_required_years_experience": 6,
   "max_preferred_years_over": 3,
+  "require_no_degree": true,
   "max_office_days": 2,
   "require_confirmed_hybrid_days": true,
   "database_url": "",
-  "dashboard_password": ""
-
+  "dashboard_password": "change-me-strong-password",
   "top_match_score": 20,
   "min_save_score": 15,
   "local_cities": [
-    "buffalo", "hamburg", "orchard park", "lackawanna",
-    "west seneca", "cheektowaga", "amherst", "east aurora", "wny"
+    "your-city",
+    "nearby-suburb"
   ],
   "greenhouse_companies": [
-    "stripe", "plaid", "cloudflare", "gitlab",
-    "coinbase", "affirm", "datadog", "dropbox"
+    "airbnb",
+    "stripe",
+    "plaid",
+    "cloudflare",
+    "gitlab"
   ],
-    "lever_companies": [
-    "plaid", "netflix", "wealthfront", "spotify", "palantir"
+  "lever_companies": [
+    "netflix",
+    "spotify"
   ],
   "ashby_companies": [
-    "linear", "ramp", "notion", "deel", "render", "supabase"
+    "linear",
+    "ramp",
+    "notion",
+    "render"
   ],
   "workable_companies": [],
   "good_title_keywords": {
@@ -58,24 +112,14 @@
     "recruiter": -20,
     "finance manager": -20,
     "business development": -20,
-    "sales": -20
+    "sales": -20,
+    "intern": -25,
+    "internship": -25
   },
   "resume_skills": {
-    "sql": 12,
-    "sql server": 15,
-    "ms sql": 15,
-    "postgresql": 10,
-    "postilion": 25,
-    "iso 8583": 25,
-    "payment": 15,
-    "payments": 15,
-    "clearing": 15,
-    "settlement": 15,
-    "visa": 12,
-    "mainframe": 12,
-    "ibm z": 12,
-    "cobol": 10,
     "python": 10,
+    "sql": 12,
+    "postgresql": 10,
     "api": 8,
     "rest": 8,
     "agile": 5,
