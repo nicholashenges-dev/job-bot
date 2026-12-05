@@ -92,13 +92,28 @@ def evaluate_experience_penalty(description_lower):
     if not MAX_REQUIRED_YEARS or MAX_REQUIRED_YEARS <= 0:
         return False, 0
 
+    # Match patterns like:
+    # - "8+ years of experience", "15+ yrs in software engineering"
+    # - "minimum 8 years building...", "at least 10-12 years working..."
+    # - "8 to 10 years of proven track record..."
     pattern = re.compile(
-        r"(?:minimum of |at least |requires? |with )?(\d{1,2})\s*(?:\+|to\s*\d{1,2}|-\s*\d{1,2})?\s*years?\s+(?:of\s+)?(?:[\w/+-]+\s+){0,4}?(?:experience|developing|development|engineering|working)",
+        r"(?:minimum(?:\s+of)?|at\s+least|requires?|with|having|bring)?\s*"
+        r"(\d{1,2})\s*(?:\+|or\s+more|to\s*\d{1,2}|[-–—]\s*\d{1,2})?\s*"
+        r"(?:years?|yrs?)\s+"
+        r"(?:of\s+|in\s+|building\s+|developing\s+|leading\s+|managing\s+|architecting\s+)?"
+        r"(?:[\w/,&+-]+\s+){0,8}?"
+        r"(?:experience|exp\b|developing|development|engineering|software|working|background|track\s+record|leadership)",
         re.IGNORECASE
     )
 
-    preferred_markers = ("preferred", "nice to have", "bonus", "plus", "ideally", "desired")
-    company_history_markers = ("in business", "history", "founded", "serving clients", "industry leader")
+    preferred_markers = (
+        "preferred", "nice to have", "nice-to-have", "bonus",
+        "plus", "ideally", "desired", "a plus"
+    )
+    company_history_markers = (
+        "in business", "history", "founded", "serving clients",
+        "industry leader", "for over", "celebrating", "established"
+    )
 
     penalty = 0
     for match in pattern.finditer(description_lower):
@@ -106,8 +121,8 @@ def evaluate_experience_penalty(description_lower):
         if years <= MAX_REQUIRED_YEARS or years > 25:
             continue
 
-        start = max(0, match.start() - 80)
-        end = min(len(description_lower), match.end() + 80)
+        start = max(0, match.start() - 90)
+        end = min(len(description_lower), match.end() + 90)
         context = description_lower[start:end]
 
         if any(marker in context for marker in company_history_markers):
@@ -122,6 +137,7 @@ def evaluate_experience_penalty(description_lower):
             return True, 0
 
     return False, penalty
+
 
 def is_non_us_remote(job, title, location, clean_desc):
     full_lower = f"{title} {location} {clean_desc}".lower()
